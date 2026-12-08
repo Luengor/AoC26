@@ -1,53 +1,44 @@
-#include <algorithm>
 #include <bits/stdc++.h>
-#include <numeric>
-#include <stdexcept>
-
-using std::for_each;
-using std::transform;
 
 const char ANY = '?';
 const std::string LETTERS = "roygbv";
 
-#define IS(pos, v) (barcode[pos] == (v) || barcode[pos] == ANY)
-
 std::string get_min_pattern(const std::string &barcode) {
-    std::queue<std::string> open;
+    // Try different sizes until it matches
+    std::vector<char> pattern;
+    pattern.reserve(barcode.size());
 
-    // Add the first patterns to open
-    for_each(LETTERS.begin(), LETTERS.end(), [&](char c) { open.push({c}); });
+    for (int size = 1; size < barcode.size(); size++) {
+        // Increase the pattern size
+        pattern.clear();
+        pattern.resize(size, ANY);
 
-    // Solve
-    while (!open.empty()) {
-        // Pop first
-        std::string pattern = open.front();
-        open.pop();
-
-        // Check if its valid
         bool valid = true;
+
+        // Scroll the pattern through the barcode
         for (int i = 0; i < barcode.size(); i++) {
-            if (!IS(i, pattern[i % pattern.size()])) {
+            // Skip if any
+            if (barcode[i] == ANY)
+                continue;
+
+            // Copy it
+            if (pattern[i % size] == ANY) {
+                pattern[i % size] = barcode[i];
+                continue;
+            }
+
+            // If they don't match, break
+            if (pattern[i % size] != barcode[i]) {
                 valid = false;
                 break;
             }
         }
 
         if (valid)
-            return pattern;
-
-        // Add one more letter to pattern
-        char next = barcode[pattern.size()];
-        if (next != ANY) {
-            open.push(pattern + next);
-            continue;
-        }
-
-        // If ? -> add all possibilites
-        for_each(LETTERS.begin(), LETTERS.end(),
-                 [&](char c) { open.push(pattern + c); });
+            return std::string(pattern.begin(), pattern.end());
     }
 
-    throw std::runtime_error("unreachable");
+    return barcode;
 }
 
 int main() {
@@ -68,4 +59,10 @@ int main() {
                                  return total + get_min_pattern(s).size();
                              });
     std::println("{}", v);
+
+    // Part 2
+    std::string all_lines = std::accumulate(
+        lines.begin(), lines.end(), std::string{""},
+        [&](const std::string &a, const std::string &b) { return a + b; });
+    std::println("{}", get_min_pattern(all_lines).size());
 }

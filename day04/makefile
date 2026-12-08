@@ -1,5 +1,5 @@
 main: main.cpp
-	clang++ -g -std=c++23 main.cpp -o main
+	clang++ -O2 -march=native -std=c++23 main.cpp -o main
 
 run: main.cpp input
 	./main < input | tee output
