@@ -39,14 +39,17 @@ int squares() {
             // Check how many squares start in this position
             if (!map[y][x]) continue;
 
-            for (int dy = 0; dy <= HEIGHT - y - 1; dy++)
-                for (int dx = 1; dx <= WIDTH - x - 1; dx++) {
+            for (int dy = 0; dy <= HEIGHT - y - 1; dy++) {
+                const int max_dx = std::max(HEIGHT - y - 1 - dy, WIDTH - x - 1);
+
+                for (int dx = 1; dx <= max_dx; dx++) {
                     if (!get(y + dy, x + dx)) continue;
                     if (!get(y + dy + dx, x + dx - dy)) continue;
                     if (!get(y + dx, x - dy)) continue;
 
                     total++;
                 }
+            }
         }
     }
 
