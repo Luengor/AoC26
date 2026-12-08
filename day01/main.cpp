@@ -15,6 +15,19 @@ int biggest_and_0() {
     return index;
 }
 
+int least_and_0 () {
+    int index = -1, min = 10000;
+    for (int i = 0; i < arr.size(); i++) {
+        if (arr[i] && arr[i] < min) {
+            min = arr[i];
+            index = i;
+        }
+    }
+
+    arr[index] = 0;
+    return index;
+}
+
 int main() {
     while (!std::cin.eof()) {
         int x;
@@ -26,5 +39,12 @@ int main() {
     int b = biggest_and_0();
     int c = biggest_and_0();
     std::cout << a * b * c << std::endl;
+    // 289762200
+
+    int d = least_and_0();
+    int e = least_and_0();
+    int f = least_and_0();
+    std::cout << d * e * f << std::endl;
+    // 67156852
 }
 
