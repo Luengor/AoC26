@@ -83,6 +83,36 @@ void sum_in_X(const std::vector<Button> &buttons, int depth) {
     std::println("{}", total);
 }
 
+void dfs2(int value, std::unordered_set<int> &sums, const std::vector<Button> &buttons) {
+    // Try all buttons
+    for (auto &button : buttons) {
+        const int new_value = button.apply(value);
+
+        // Skip if over 9999
+        if (new_value > 9999)
+            continue;
+
+        // Skip if already on sums
+        if (sums.contains(new_value))
+            continue;
+
+        sums.emplace(new_value);
+        dfs2(new_value, sums, buttons);
+    }
+}
+
+void sum_all_distinct(const std::vector<Button> &buttons) {
+    std::unordered_set<int> sums;
+    sums.emplace(0);
+    dfs2(0, sums, buttons);
+
+    // Sum all sums
+    std::vector<int> nums(sums.begin(), sums.end());
+    std::sort(nums.begin(), nums.end());
+    int total = std::accumulate(sums.begin(), sums.end(), 0);
+    std::println("{}", total);
+}
+
 int main() {
     std::vector<Button> buttons;
 
@@ -100,5 +130,9 @@ int main() {
     // Send to sum_in_3
     // Part 1: 19034
     sum_in_X(buttons, 3);
+
+    // Send to sum_all_distinct 
+    // Part 2: 41401153 
+    sum_all_distinct(buttons);
 }
 
