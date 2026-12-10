@@ -1,7 +1,7 @@
 main: main.cpp
 	clang++ -g -std=c++23 main.cpp -o main
 
-run: main.cpp input
+run: main input
 	./main < input | tee output
 
 .PHONY: test

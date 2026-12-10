@@ -52,36 +52,108 @@ struct Graph {
     }
 };
 
-int get_center_id(Graph g) {
-    // Find the "center one" by removing nodes with not a lot of conections until 1 remains
-    while (true) {
-        // Find the max amount of conections
-        int max = -1, index = -1;
-        for (int i = 0; i < g.nodes.size(); i++) {
-            auto &n = g.nodes[i];
-            if (n.set && (int)n.adj.size() > max) {
-                max = n.adj.size();
-                index = i;
+using map_t = std::vector<std::vector<int>>;
 
-                if (max == 4) break;
+bool backtrack(int from_i, int y, int x, bool front, map_t &map, std::set<int> &used,
+               const Graph &G) {
+
+    // If under the map, we are done
+    if (y == map.size())
+        return true;
+
+    bool is_x_edge = x == 0 || x == map[0].size() - 1;
+    bool is_y_edge = y == 0 || y == map.size() - 1;
+    bool is_edge = is_x_edge || is_y_edge;
+    bool is_corner = (is_x_edge && is_y_edge);
+
+    int con_count = is_corner ? 2 : (is_edge ? 3 : 4);
+
+    // Get next coordinates
+    int next_x = x, next_y = y;
+    bool next_front = front;
+    if (front) {
+        // Moving left to right, top to bottom
+        if (x == map[0].size() - 1) {
+            // Come down
+            next_x = x;
+            next_y = y + 1;
+            next_front = false;
+        } else {
+            // Keep right
+            next_x = x + 1;
+        }
+    } else {
+        // Moving right to left, top to bottom 
+        if (x == 0) {
+            // Come down
+            next_x = x;
+            next_y = y + 1;
+            next_front = true;
+        } else {
+            // Keep left
+            next_x = x - 1;
+        }
+    }
+
+    // Iterate adjacency nodes
+    auto &adj = G.nodes[from_i].adj;
+    for (auto n : adj) {
+        // Skip if wrong number of connections
+        if (G.nodes[n].adj.size() != con_count) continue;
+
+        // Skip if already used
+        if (used.contains(n)) continue;
+
+        // Check if the node on top of it (if any and if the previous isn't the top) also includes it
+        if (y > 0 && !is_x_edge) {
+            int top = map[y - 1][x];
+            if (top != -1) {
+                auto &top_adj = G.nodes[top].adj;
+                if (!std::ranges::contains(top_adj, n)) continue;
             }
         }
 
-        if (max == 0)
-            return index;
+        // Backtrack
+        used.insert(n);
+        map[y][x] = n;
 
-        // Remove all nodes that don't meet the max
-        std::vector<int> to_remove;
-        for (int i = 0; i < g.nodes.size(); i++) {
-            auto &n = g.nodes[i];
-            if (n.adj.size() < max)
-                to_remove.push_back(i);
-        }
-
-        for (int n : to_remove) {
-            g.remove_node(n);
-        }
+        if (backtrack(n, next_y, next_x, next_front, map, used, G))
+            return true;
+        
+        map[y][x] = -1;
+        used.erase(n);
     }
+
+    return false;
+}
+
+map_t get_map(Graph g) {
+    // Find the square side
+    const auto light_count = std::ranges::count_if(g.nodes, [](auto &n) { return n.set; });
+    const auto side = (int)std::sqrt(light_count);
+
+    map_t map(side, std::vector<int>(side, -1));
+    std::set<int> used;
+
+    // Try the top left corner and backtrack from there
+    for (int i = 1; i < g.nodes.size(); i++) {
+        if (!g.nodes[i].set) continue;
+
+        // not a corner
+        if (g.nodes[i].adj.size() != 2) continue;
+
+        map[0][0] = i;
+        used.insert(i);
+
+        bool found = backtrack(i, 0, 1, true, map, used, g);
+        if (found)
+            return map;
+
+        map[0][0] = -1;
+        used.erase(i);
+    }
+
+    throw std::runtime_error("No solution found");
 }
 
 int main() {
@@ -103,7 +175,9 @@ int main() {
         }
     }
 
+    auto map = get_map(g);
+
     // Part 1: 770
-    std::println("{}", get_center_id(g));
+    std::println("{}", map[map.size() / 2][map[0].size() / 2]);
 }
 
