@@ -1,5 +1,9 @@
 #include <bits/stdc++.h>
+#include <csignal>
 #include <ranges>
+#include <glm/glm.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/string_cast.hpp>
 
 struct Node {
     bool set = false;
@@ -156,6 +160,33 @@ map_t get_map(Graph g) {
     throw std::runtime_error("No solution found");
 }
 
+glm::vec2 find_coords(int id, map_t &m) {
+    for (int y = 0; y < m.size(); y++) {
+        for (int x = 0; x < m[0].size(); x++) {
+            if (m[y][x] == id)
+                return {x, y};
+        }
+    }
+    throw std::runtime_error("ID not found");
+}
+
+void flip(map_t &map) {
+    for (int y = 0; y < map.size(); y++) {
+        std::reverse(map[y].begin(), map[y].end());
+    }
+}
+
+void rotate(map_t &map) {
+    map_t map_copy = map;
+
+    for (int y = 0; y < map.size(); y++) {
+        for (int x = 0; x < map[0].size(); x++) {
+            map[y][x] = map_copy[map.size() - 1 - x][y];
+        }
+    }
+
+}
+
 int main() {
     Graph g;
 
@@ -179,5 +210,42 @@ int main() {
 
     // Part 1: 770
     std::println("{}", map[map.size() / 2][map[0].size() / 2]);
+
+    // Part 2
+    std::vector<glm::vec2> coords = {
+        {47, 30},
+        {29, 59},
+        {56, 35},
+    };
+
+    for (int i = 0; i < 8; i++, rotate(map)) {
+        if (i == 4) flip(map);
+        
+        bool valid = true;
+        glm::vec2 offset;
+        for (int c = 0; c < coords.size(); c++) {
+            const auto cs = find_coords(c + 1, map);
+            if (c == 0) {
+                offset = coords[c] - cs;
+            }
+
+            std::println("T{} {}: {}", i, c + 1, glm::to_string(cs + offset));
+
+            if (cs + offset != coords[c])
+                valid = false;
+        }
+
+        std::println();
+
+        if (valid)
+            break;
+    }
+
+    glm::vec2 offset = coords[0] - find_coords(1, map);
+
+    const int to_find = 2026;
+    const auto final_coords = find_coords(to_find, map) + offset;
+    std::cout << glm::to_string(final_coords) << std::endl;
+    // 45,53
 }
 
