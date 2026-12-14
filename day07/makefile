@@ -1,5 +1,5 @@
 main: main.cpp
-	clang++ -g -O0 -std=c++23 main.cpp -o main
+	clang++ -g -O0 -std=c++23 -I Eigen main.cpp -o main
 
 run: main input
 	./main < input | tee output

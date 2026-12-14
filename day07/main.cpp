@@ -4,6 +4,7 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/hash.hpp>
 #include <variant>
+#include <Eigen/Sparse>
 
 template <class... Ts> struct overloaded : Ts... {
     using Ts::operator()...;
@@ -21,182 +22,15 @@ struct Between {
     std::string b;
 };
 
-struct OnSide {
-    std::string center;
-    std::string other;
-};
-
-using Location = std::variant<glm::vec2, Offset, Between, OnSide>;
-
-struct Map {
-    std::unordered_map<std::string, std::vector<Location>> map;
-
-    bool is_solved(const std::string &key) {
-        if (!map.contains(key)) return false;
-        return std::holds_alternative<glm::vec2>(this->map[key][0]);
-    }
-
-    void add_location(const std::string &key, const Location &location) {
-        if (this->is_solved(key)) return;
-
-        if (!map.contains(key)) {
-            map[key] = {};
-        }
-
-        map[key].push_back(location);
-    }
-
-    glm::vec2 get_pos(const std::string &key) {
-        assert(this->is_solved(key));
-        return std::get<glm::vec2>(this->map[key][0]);
-    }
-
-    void place(const std::string &key, const glm::vec2 &pos) {
-        this->map[key] = {pos};
-    }
-
-    void offset(const std::string &key, const Offset &offset) {
-        this->add_location(key, offset);
-        this->add_location(offset.name, Offset{key, -offset.offset});
-    }
-
-    void between(const std::string &key, const Between &between) {
-        this->add_location(key, between);
-        this->add_location(between.a, OnSide{key, between.b});
-        this->add_location(between.b, OnSide{key, between.a});
-    }
-
-    void solve() {
-        for (bool done_something = true; done_something;) {
-            done_something = false;
-
-            for (auto &[key, _] : this->map) {
-                done_something |= this->solve_key(key);
-            }
-        }
-    }
-
-    void print_all() {
-        for (auto &[key, _] : this->map) {
-            this->print(key);
-        }
-    }
-
-    void print(const std::string &key) {
-        std::println("{}:", key);
-        for (auto &loc : this->map[key]) {
-            std::visit(overloaded{[&](glm::vec2 &at) {
-                                      std::println("  is at {},{}", at.x, at.y);
-                                  },
-                                  [&](Offset &offset) {
-                                      std::println("  is {},{} from {}",
-                                                   offset.offset.x,
-                                                   offset.offset.y, offset.name);
-                                  },
-                                  [&](Between &between) {
-                                      std::println("  is between {} and {}", between.a, between.b);
-                                  },
-                                  [&](OnSide &side) {
-                                      std::println("  is opposite to {} from {}", side.other, side.center);
-                                  }},
-                       loc);
-        }
-    }
-
-    bool solve_key(const std::string &key) {
-        if (this->is_solved(key)) return false;
-        auto &values = this->map[key];
-
-        for (int i = 0; i < values.size(); i++) {
-            auto &value = values[i];
-
-            auto solved = std::visit(overloaded{
-                    [&](const Offset &offset) {
-                        if (is_solved(offset.name)) {
-                            this->place(key, this->get_pos(offset.name) + offset.offset);
-                            return true;
-                        }
-                        return false;
-                    },
-                    [&](const Between &between) {
-                        if (is_solved(between.a) && is_solved(between.b)) {
-                            this->place(key, (this->get_pos(between.a) + this->get_pos(between.b)) * 0.5f); 
-                            return true;
-                        }
-
-                        // Check for an offset rule with a or b
-                        for (auto &loc : values) {
-                            if (std::holds_alternative<Offset>(loc)) {
-                                auto offset = std::get<Offset>(loc);
-                                if (offset.name == between.a) {
-                                    std::println("{} between {} and {}; also {},{} from {}", key, between.a, between.b, offset.offset.x, offset.offset.y, offset.name);
-                                    std::println("Setting new rule: {} is {},{} from {}", key, -offset.offset.x, -offset.offset.y, between.b);
-                                    this->offset(key, {between.b, -offset.offset});
-                                    this->map[key].erase(std::next(this->map[key].begin(), i));
-                                    return true;
-                                }
-
-                                if (offset.name == between.b) {
-                                    std::println("{} between {} and {}; also {},{} from {}", key, between.a, between.b, offset.offset.x, offset.offset.y, offset.name);
-                                    std::println("Setting new rule: {} is {},{} from {}", key, -offset.offset.x, -offset.offset.y, between.a);
-                                    this->offset(key, {between.a, -offset.offset});
-                                    this->map[key].erase(std::next(this->map[key].begin(), i));
-                                    return true;
-                                }
-                            }
-                        }
-
-                        return false;
-                    },
-                    [&](const OnSide &side) {
-                        if (is_solved(side.center) && is_solved(side.other)) {
-                            this->place(key, this->get_pos(side.center) - this->get_pos(side.other)); 
-                            return true;
-                        }
-
-                        // Check for an offset rule with a or b
-                        for (auto &loc : values) {
-                            if (std::holds_alternative<Offset>(loc)) {
-                                auto offset = std::get<Offset>(loc);
-                                if (offset.name == side.other) {
-                                    std::println("{} is oposite to {} from {}; also {},{} from {}", key, side.other, side.center, offset.offset.x, offset.offset.y, offset.name);
-                                    std::println("Setting new rule: {} is {},{} from {}", key, offset.offset.x * 0.5, offset.offset.y * 0.5, side.center);
-                                    this->offset(key, {side.center, offset.offset * 0.5f});
-                                    this->map[key].erase(std::next(this->map[key].begin(), i));
-                                    return true;
-                                }
-
-                                if (offset.name == side.center) {
-                                    std::println("{} is oposite to {} from {}; also {},{} from {}", key, side.other, side.center, offset.offset.x, offset.offset.y, offset.name);
-                                    std::println("Setting new rule: {} is {},{} from {}", key, offset.offset.x * 0.5, offset.offset.y * 0.5, side.center);
-                                    this->offset(key, {side.other , offset.offset * 2.0f});
-                                    this->map[key].erase(std::next(this->map[key].begin(), i));
-                                    return true;
-                                }
-                            }
-                        }
-
-                        return false;
-                    },
-                    [&](const glm::vec2 &pos) {
-                        throw std::runtime_error("Unreachable type on solve_key overload");
-                        return false;
-                    }}, value);
-
-            if (solved)
-                return true;
-        }
-
-        return false;
-    }
-};
+using Location = std::variant<glm::vec2, Offset, Between>;
 
 int main() {
-    auto map = Map();
-
     const auto at_regex = std::regex(R"((\w+) is at (\d+),(\d+))");
     const auto dist_regex = std::regex(R"((\w+) is (.)(\d+),(.)(\d+) from (\w+))");
     const auto between_regex = std::regex(R"((\w+) is between (\w+) and (\w+))");
+
+    std::vector<std::pair<std::string, Location>> locations;
+    std::unordered_map<std::string, int> unknonws;
 
     for (std::string line; std::getline(std::cin, line);) {
         // Check if the line matches the "at" pattern
@@ -205,7 +39,9 @@ int main() {
             const auto x = std::stoi(match[2].str());
             const auto y = std::stoi(match[3].str());
 
-            map.place(name, {x, y});
+            locations.emplace_back(name, glm::vec2(x, y));
+            if (!unknonws.contains(name))
+                unknonws[name] = unknonws.size();
             continue;
         }
 
@@ -218,7 +54,12 @@ int main() {
             const auto y_offset = std::stoi(match[5].str());
             const auto other_name = match[6].str();
 
-            map.offset(name, Offset{other_name, glm::vec2(x_sign * x_offset, y_sign * y_offset)});
+            locations.emplace_back(name, Offset{other_name, glm::vec2(x_sign * x_offset, y_sign * y_offset)});
+            if (!unknonws.contains(name))
+                unknonws[name] = unknonws.size();
+
+            if (!unknonws.contains(other_name))
+                unknonws[other_name] = unknonws.size();
 
             continue;
         }
@@ -229,7 +70,14 @@ int main() {
             const auto a_name = match[2].str();
             const auto b_name = match[3].str();
 
-            map.between(name, Between{a_name, b_name});
+            locations.emplace_back(name, Between{a_name, b_name});
+            if (!unknonws.contains(name))
+                unknonws[name] = unknonws.size();
+            if (!unknonws.contains(a_name))
+                unknonws[a_name] = unknonws.size();
+            if (!unknonws.contains(b_name))
+                unknonws[b_name] = unknonws.size();
+
             continue;
         }
 
@@ -238,21 +86,73 @@ int main() {
     }
 
     // "Solve" the locations
-    map.solve();
+    std::vector<Eigen::Triplet<double>> triplets;
+    triplets.reserve(locations.size() * 2);
+    Eigen::VectorXd b(locations.size() * 2);  // x and y
+    b.setZero();
+    
+    for (int half_row = 0; half_row < locations.size(); half_row++) {
+        const auto& [name, location] = locations[half_row];
+        const auto main_unknown = unknonws.at(name);
 
-    // Print location of SHOVEL
-    if (map.is_solved("SHOVEL")) {
-        const auto shovel = glm::ivec2(map.get_pos("SHOVEL"));
-        std::println("SHOVEL is at {},{}", shovel.x, shovel.y);
-        // Part 1: 19379,10762
+        // Set based on the location type
+        std::visit(overloaded{
+            [&](const glm::vec2& pos) {
+                triplets.emplace_back(half_row * 2, main_unknown * 2, 1);
+                triplets.emplace_back(half_row * 2 + 1, main_unknown * 2 + 1, 1);
+                b[half_row * 2] = pos.x;
+                b[half_row * 2 + 1] = pos.y;
+            },
+            [&](const Offset& offset) {
+                const auto other_unknown = unknonws.at(offset.name);
+
+                // X
+                triplets.emplace_back(half_row * 2, main_unknown * 2, 1);
+                triplets.emplace_back(half_row * 2, other_unknown * 2, -1);
+                b[half_row * 2] = offset.offset.x;
+
+                // Y
+                triplets.emplace_back(half_row * 2 + 1, main_unknown * 2 + 1, 1);
+                triplets.emplace_back(half_row * 2 + 1, other_unknown * 2 + 1, -1);
+                b[half_row * 2 + 1] = offset.offset.y;
+            },
+            [&](const Between& between) {
+                const auto a_unknown = unknonws.at(between.a);
+                const auto b_unknown = unknonws.at(between.b);
+
+                // Set it as: -main + a/2 + b/2 = 0
+                // X
+                triplets.emplace_back(half_row * 2, main_unknown * 2, -1);
+                triplets.emplace_back(half_row * 2, a_unknown * 2, 0.5);
+                triplets.emplace_back(half_row * 2, b_unknown * 2, 0.5);
+
+                // Y
+                triplets.emplace_back(half_row * 2 + 1, main_unknown * 2 + 1, -1);
+                triplets.emplace_back(half_row * 2 + 1, a_unknown * 2 + 1, 0.5);
+                triplets.emplace_back(half_row * 2 + 1, b_unknown * 2 + 1, 0.5);
+
+            }
+        }, location);
     }
 
-    // Print location of X 
-    if (map.is_solved("X")) {
-        const auto X = glm::ivec2(map.get_pos("X"));
-        std::println("X is at {},{}", X.x, X.y);
-    } else {
-        map.print_all();
-    }
+    // Build matrix
+    Eigen::SparseMatrix<double> A(locations.size() * 2, unknonws.size() * 2);
+    A.setFromTriplets(triplets.begin(), triplets.end());
+
+    Eigen::SparseMatrix<double> AtA = A.transpose() * A;   // one sparse matmul
+    Eigen::VectorXd Atb = A.transpose() * b;
+
+    Eigen::ConjugateGradient<Eigen::SparseMatrix<double>,
+                            Eigen::Lower|Eigen::Upper,
+                            Eigen::IncompleteCholesky<double>> cg;
+    cg.setTolerance(1e-10);
+    cg.compute(AtA);
+    Eigen::VectorXd x = cg.solve(Atb);
+
+    const auto shovel_index = unknonws.at("SHOVEL");
+    std::cout << "SHOVEL is at: (" << x[shovel_index * 2] << ", " << x[shovel_index * 2 + 1] << ")\n";
+
+    const auto X_index = unknonws.at("X");
+    std::cout << "X is at: (" << x[X_index * 2] << ", " << x[X_index * 2 + 1] << ")\n";
 }
 
